@@ -1,0 +1,9 @@
+luau
+luau-ast
+luau-src/
+harness.luau
+harness_v15.luau
+*.writebuf.bin
+*.hist.txt
+*.seq.txt
+*.out

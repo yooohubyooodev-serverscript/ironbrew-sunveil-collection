@@ -1,0 +1,5 @@
+{
+  "installCommand": "cd granite-lock && npm install",
+  "buildCommand": "cd granite-lock && npm run build",
+  "outputDirectory": "granite-lock/out"
+}

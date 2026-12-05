@@ -1,0 +1,1000 @@
+--[[
+    Universal Silent Aim  •  WindUI  •  Mobile Edition  (Silent Aim only)
+    ===================================================================
+    A focused, silent-aim-only build on the WindUI library, mobile-first.
+    No ESP, no triggerbot — just clean, accurate aim redirection.
+
+    Core
+      • __namecall + __index hooks (Raycast, FindPartOnRay family,
+        Mouse.Hit / Mouse.Target) with strict typeof validation
+      • Per-frame target cache — one selection per frame feeds every ray,
+        so there is zero flicker and no wasted work in the hook path
+
+    Targeting
+      • Selection modes: Cursor FOV · Screen Center · Closest Distance ·
+        Lowest Health
+      • Sticky target (hold a target until it dies or leaves range)
+      • Team check · wall/visibility check · alive check · max distance
+      • Player whitelist (never target friends)
+
+    Aim assist
+      • Velocity prediction (lead moving targets) with ping compensation
+      • Adjustable hit chance
+
+    Visuals (aim-only)
+      • FOV circle: center or cursor, filled, rainbow, custom sides
+      • On-screen target marker
+
+    Quality of life
+      • Per-game config save / load
+      • Draggable on-screen AIM button (pure touch, no keyboard)
+      • Everything guarded so thin mobile executors degrade gracefully
+
+    UI : WindUI  (https://github.com/Footagesus/WindUI)
+    Credits : Averiias, Stefanuk12, xaxa (original silent-aim concept)
+--]]
+
+-- ═══════════════════════════════════════════════════════════════════
+--  BOOT
+-- ═══════════════════════════════════════════════════════════════════
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local protectgui = (syn and syn.protect_gui) or protectgui or function() end
+getgenv().protectgui = protectgui
+
+-- ═══════════════════════════════════════════════════════════════════
+--  SERVICES
+-- ═══════════════════════════════════════════════════════════════════
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService      = game:GetService("HttpService")
+local Workspace        = game:GetService("Workspace")
+local Stats            = game:FindService("Stats")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera      = Workspace.CurrentCamera
+
+-- ═══════════════════════════════════════════════════════════════════
+--  CONFIG  (single source of truth — mutated live by the UI)
+-- ═══════════════════════════════════════════════════════════════════
+local Config = {
+    -- master
+    Enabled          = false,
+
+    -- targeting
+    TargetMode       = "Screen Center", -- Cursor FOV | Screen Center | Closest Distance | Lowest Health
+    TargetPart       = "HumanoidRootPart", -- Head | HumanoidRootPart | Random
+    StickyTarget     = false,
+    TeamCheck        = true,           -- enemies only by default (reads the game's teams)
+    VisibleCheck     = false,
+    MaxDistance      = 0,              -- studs; 0 = unlimited (lock anywhere)
+    SilentAimMethod  = "Raycast",
+
+    -- fov
+    FOVRadius        = 200,
+    FOVVisible       = true,           -- show the circle by default
+    FOVFollowMouse   = false,          -- false = locked to screen center (mobile-friendly)
+    FOVFilled        = false,
+    FOVRainbow       = false,
+    FOVColor         = Color3.fromRGB(54, 57, 241),
+
+    -- aim assist
+    HitChance        = 100,
+    Prediction       = false,
+    PredictionAmount = 0.16,
+    PingCompensation = false,
+
+    -- camera lock (aimbot — this is what visibly moves your view onto a target)
+    CameraLock       = false,
+    AimbotSmoothness = 0.35,           -- 0.05 = slow glide, 1 = instant snap
+
+    -- marker
+    ShowTargetMarker = false,
+
+    -- whitelist (list of player names, never targeted)
+    Whitelist        = {},
+}
+getgenv().SilentAimSettings = Config
+
+local MainFileName = "UniversalSilentAim"
+local FileToSave   = ""
+local ValidTargetParts = { "Head", "HumanoidRootPart" }
+
+-- ═══════════════════════════════════════════════════════════════════
+--  EXECUTOR CAPABILITY SHIMS
+-- ═══════════════════════════════════════════════════════════════════
+local hookmetamethod    = hookmetamethod
+local getnamecallmethod = getnamecallmethod
+local newcclosure       = newcclosure or function(f) return f end
+local checkcaller       = checkcaller or function() return false end
+local unpack            = table.unpack or unpack
+local hasHooks          = (type(hookmetamethod) == "function" and type(getnamecallmethod) == "function") and true or false
+local hasDrawing        = (typeof(Drawing) == "table" or typeof(Drawing) == "userdata") and true or false
+
+-- ═══════════════════════════════════════════════════════════════════
+--  RUNTIME STATE
+-- ═══════════════════════════════════════════════════════════════════
+local Runtime = {
+    currentPlayer = nil,   -- Player object of the cached target
+    currentPart   = nil,   -- BasePart aimed at this frame
+    rainbowHue    = 0,
+}
+
+-- ═══════════════════════════════════════════════════════════════════
+--  RAY METHOD ARGUMENT EXPECTATIONS
+-- ═══════════════════════════════════════════════════════════════════
+local ExpectedArguments = {
+    FindPartOnRayWithIgnoreList = { ArgCountRequired = 3, Args = { "Instance", "Ray", "table", "boolean", "boolean" } },
+    FindPartOnRayWithWhitelist  = { ArgCountRequired = 3, Args = { "Instance", "Ray", "table", "boolean" } },
+    FindPartOnRay               = { ArgCountRequired = 2, Args = { "Instance", "Ray", "Instance", "boolean", "boolean" } },
+    Raycast                     = { ArgCountRequired = 3, Args = { "Instance", "Vector3", "Vector3", "RaycastParams" } },
+}
+
+-- ═══════════════════════════════════════════════════════════════════
+--  SMALL HELPERS
+-- ═══════════════════════════════════════════════════════════════════
+local rng = Random.new()
+local function CalculateChance(percentage)
+    percentage = math.clamp(math.floor(tonumber(percentage) or 0), 0, 100)
+    if percentage >= 100 then return true end
+    if percentage <= 0 then return false end
+    return (rng:NextNumber(0, 1) * 100) <= percentage
+end
+
+local function getMousePosition()
+    return UserInputService:GetMouseLocation()
+end
+
+local GuiService = game:GetService("GuiService")
+
+local function getViewportCenter()
+    local v = Camera.ViewportSize
+    return Vector2.new(v.X / 2, v.Y / 2)
+end
+
+-- Absolute (no-inset) screen space, matching a ScreenGui with
+-- IgnoreGuiInset = true and WorldToViewportPoint.
+local function worldToScreen(worldVector)
+    local screen, onScreen = Camera:WorldToViewportPoint(worldVector)
+    return Vector2.new(screen.X, screen.Y), onScreen, screen.Z
+end
+
+-- GetMouseLocation is inset-inclusive; add the inset to reach absolute space.
+local function getCursor()
+    local m = UserInputService:GetMouseLocation()
+    local inset = GuiService:GetGuiInset()
+    return Vector2.new(m.X + inset.X, m.Y + inset.Y)
+end
+
+local function getPing()
+    if not Stats then return 0 end
+    local ok, ms = pcall(function()
+        return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    if ok and type(ms) == "number" then return ms / 1000 end -- seconds
+    return 0
+end
+
+local function isWhitelisted(name)
+    for _, n in ipairs(Config.Whitelist) do
+        if n == name then return true end
+    end
+    return false
+end
+
+local function resolveTargetPart(character)
+    local part = Config.TargetPart
+    if part == "Random" then
+        part = ValidTargetParts[math.random(1, #ValidTargetParts)]
+    end
+    -- "Torso" works on both rigs: R6 has Torso, R15 has UpperTorso.
+    if part == "Torso" then
+        return character:FindFirstChild("UpperTorso")
+            or character:FindFirstChild("Torso")
+            or character:FindFirstChild("HumanoidRootPart")
+    end
+    return character:FindFirstChild(part)
+        or character:FindFirstChild("HumanoidRootPart")
+end
+
+-- Lead a moving part by its velocity (+ optional ping compensation).
+local function getAimPosition(part)
+    if not Config.Prediction then return part.Position end
+    local lead = Config.PredictionAmount
+    if Config.PingCompensation then lead = lead + getPing() end
+    return part.Position + (part.AssemblyLinearVelocity * lead)
+end
+
+local function getDirectionTo(origin, part)
+    return (getAimPosition(part) - origin).Unit * 1000
+end
+
+local function ValidateArguments(Args, RayMethod)
+    if #Args < RayMethod.ArgCountRequired then return false end
+    local matches = 0
+    for pos, argument in ipairs(Args) do
+        if typeof(argument) == RayMethod.Args[pos] then
+            matches = matches + 1
+        end
+    end
+    return matches >= RayMethod.ArgCountRequired
+end
+
+-- Robust "same team" check. Reads the game's team data: the player's
+-- Team object first, then TeamColor as a fallback (some games only set the
+-- color). If nobody has a team, everyone is fair game.
+local function isSameTeam(player)
+    local a, b = player.Team, LocalPlayer.Team
+    if a ~= nil and b ~= nil then
+        return a == b
+    end
+    local ok, same = pcall(function()
+        return player.TeamColor == LocalPlayer.TeamColor and player.Neutral == false and LocalPlayer.Neutral == false
+    end)
+    if ok and same then return true end
+    return false
+end
+
+local function isVisible(playerCharacter, localCharacter)
+    if not (playerCharacter and localCharacter) then return false end
+    local root = playerCharacter:FindFirstChild("HumanoidRootPart")
+        or playerCharacter:FindFirstChild("Head")
+    if not root then return false end
+    local ok, obscuring = pcall(function()
+        return Camera:GetPartsObscuringTarget({ root.Position }, { localCharacter, playerCharacter })
+    end)
+    if not ok then return true end
+    return #obscuring == 0
+end
+
+-- ═══════════════════════════════════════════════════════════════════
+--  TARGET ACQUISITION
+-- ═══════════════════════════════════════════════════════════════════
+-- Returns the Player passing every filter; scoring depends on TargetMode.
+local function acquireTarget()
+    local localCharacter = LocalPlayer.Character
+    local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
+    local anchor = (Config.TargetMode == "Screen Center") and getViewportCenter() or getCursor()
+
+    -- Sticky: keep the current target while it stays valid.
+    if Config.StickyTarget and Runtime.currentPlayer then
+        local p = Runtime.currentPlayer
+        local char = p.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if p.Parent and char and hum and hrp and hum.Health > 0 then
+            local sp, onScreen = worldToScreen(hrp.Position)
+            local stillClose = true
+            if Config.TargetMode == "Cursor FOV" or Config.TargetMode == "Screen Center" then
+                stillClose = onScreen and (anchor - sp).Magnitude <= Config.FOVRadius
+            elseif Config.MaxDistance > 0 and localRoot then
+                stillClose = (localRoot.Position - hrp.Position).Magnitude <= Config.MaxDistance
+            end
+            if stillClose then
+                return p
+            end
+        end
+    end
+
+    local best, bestScore
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+        if isWhitelisted(player.Name) then continue end
+        if Config.TeamCheck and isSameTeam(player) then continue end
+
+        local character = player.Character
+        if not character then continue end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local hrp = character:FindFirstChild("HumanoidRootPart")
+        if not humanoid or not hrp or humanoid.Health <= 0 then continue end
+
+        if Config.MaxDistance > 0 and localRoot
+        and (localRoot.Position - hrp.Position).Magnitude > Config.MaxDistance then continue end
+
+        if Config.VisibleCheck and not isVisible(character, localCharacter) then continue end
+
+        local screenPos, onScreen = worldToScreen(hrp.Position)
+
+        local score
+        if Config.TargetMode == "Closest Distance" then
+            if not localRoot then continue end
+            score = (localRoot.Position - hrp.Position).Magnitude
+        elseif Config.TargetMode == "Lowest Health" then
+            score = humanoid.Health
+        else -- Cursor FOV / Screen Center
+            if not onScreen then continue end
+            local d = (anchor - screenPos).Magnitude
+            if d > Config.FOVRadius then continue end
+            score = d
+        end
+
+        if score and (not bestScore or score < bestScore) then
+            best, bestScore = player, score
+        end
+    end
+    return best
+end
+
+-- ═══════════════════════════════════════════════════════════════════
+--  CONFIG FILE HANDLING  (guarded)
+-- ═══════════════════════════════════════════════════════════════════
+local canUseFiles = (isfolder and makefolder and writefile and readfile and listfiles and isfile) and true or false
+
+local function placeFolder()
+    return string.format("%s/%s", MainFileName, tostring(game.PlaceId))
+end
+
+if canUseFiles then
+    pcall(function()
+        if not isfolder(MainFileName) then makefolder(MainFileName) end
+        if not isfolder(placeFolder()) then makefolder(placeFolder()) end
+    end)
+end
+
+local function GetFiles()
+    local out = {}
+    if not canUseFiles then return out end
+    local ok, files = pcall(listfiles, placeFolder())
+    if not ok or type(files) ~= "table" then return out end
+    for _, file in ipairs(files) do
+        if file:sub(-4) == ".lua" then
+            local name = file:gsub("\\", "/"):match("([^/]+)%.lua$")
+            if name and name ~= "__autosave" then table.insert(out, name) end
+        end
+    end
+    return out
+end
+
+-- JSON can't hold Color3 (userdata); convert to a tagged table and back,
+-- and drop anything not JSON-safe.
+local function sanitize(t)
+    local out = {}
+    for k, v in pairs(t) do
+        local ty = typeof(v)
+        if ty == "Color3" then
+            out[k] = { __c3 = true, R = v.R, G = v.G, B = v.B }
+        elseif ty == "table" then
+            out[k] = sanitize(v)
+        elseif ty == "number" or ty == "string" or ty == "boolean" then
+            out[k] = v
+        end
+    end
+    return out
+end
+
+local function restore(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" and v.__c3 then
+            if dst[k] ~= nil then dst[k] = Color3.new(v.R, v.G, v.B) end
+        elseif type(v) == "table" then
+            dst[k] = v          -- arrays like Whitelist
+        elseif dst[k] ~= nil then
+            dst[k] = v
+        end
+    end
+end
+
+local function UpdateFile(fileName)
+    assert(type(fileName) == "string" and fileName ~= "", "invalid config name")
+    if not canUseFiles then return end
+    writefile(string.format("%s/%s.lua", placeFolder(), fileName), HttpService:JSONEncode(sanitize(Config)))
+end
+
+local function LoadFile(fileName)
+    assert(type(fileName) == "string" and fileName ~= "", "invalid config name")
+    if not canUseFiles then return end
+    local path = string.format("%s/%s.lua", placeFolder(), fileName)
+    if not isfile(path) then return end
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+    if ok and type(data) == "table" then
+        restore(Config, data)
+    end
+end
+
+-- ── Auto-save: remember every choice automatically ──────────────────
+-- A hidden per-game file that mirrors your current settings. It is loaded
+-- now (before the UI is built, so every control shows your saved value)
+-- and re-written a couple times a second whenever something changes.
+local AUTOSAVE_NAME = "__autosave"
+local function autoPath()
+    return string.format("%s/%s.lua", placeFolder(), AUTOSAVE_NAME)
+end
+
+if canUseFiles then
+    pcall(function()
+        local p = autoPath()
+        if isfile(p) then
+            local data = HttpService:JSONDecode(readfile(p))
+            if type(data) == "table" then restore(Config, data) end
+        end
+    end)
+end
+
+local function startAutoSave()
+    if not canUseFiles then return end
+    task.spawn(function()
+        local last
+        while true do
+            task.wait(2)
+            local ok, json = pcall(function() return HttpService:JSONEncode(sanitize(Config)) end)
+            if ok and json ~= last then
+                if pcall(writefile, autoPath(), json) then last = json end
+            end
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════════════
+--  VISUALS  (native Roblox UI — works on Delta / any mobile executor)
+--  Drawing.new is unreliable on mobile executors, so the FOV circle and
+--  target marker are built from Frame + UICorner + UIStroke instead.
+-- ═══════════════════════════════════════════════════════════════════
+local visualGui = Instance.new("ScreenGui")
+visualGui.Name           = "USA_Visuals"
+visualGui.ResetOnSpawn   = false
+visualGui.IgnoreGuiInset = true                 -- absolute screen space
+visualGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+visualGui.DisplayOrder    = 998
+pcall(function() protectgui(visualGui) end)
+visualGui.Parent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
+
+-- FOV circle (a square Frame rounded into a circle by a full UICorner)
+local fovFrame = Instance.new("Frame")
+fovFrame.AnchorPoint            = Vector2.new(0.5, 0.5)
+fovFrame.BackgroundColor3       = Config.FOVColor
+fovFrame.BackgroundTransparency = 1               -- ring only until "Filled"
+fovFrame.BorderSizePixel        = 0
+fovFrame.Size                   = UDim2.fromOffset(Config.FOVRadius * 2, Config.FOVRadius * 2)
+fovFrame.Position               = UDim2.fromScale(0.5, 0.5)
+fovFrame.Visible                = false
+fovFrame.Parent                 = visualGui
+Instance.new("UICorner", fovFrame).CornerRadius = UDim.new(1, 0)
+local fovStroke = Instance.new("UIStroke", fovFrame)
+fovStroke.Thickness = 2
+fovStroke.Color     = Config.FOVColor
+
+-- Target marker (small ring on the locked target)
+local markerFrame = Instance.new("Frame")
+markerFrame.AnchorPoint            = Vector2.new(0.5, 0.5)
+markerFrame.BackgroundTransparency = 1
+markerFrame.BorderSizePixel        = 0
+markerFrame.Size                   = UDim2.fromOffset(18, 18)
+markerFrame.Visible                = false
+markerFrame.Parent                 = visualGui
+Instance.new("UICorner", markerFrame).CornerRadius = UDim.new(1, 0)
+local markerStroke = Instance.new("UIStroke", markerFrame)
+markerStroke.Thickness = 2
+markerStroke.Color     = Config.FOVColor
+
+-- ═══════════════════════════════════════════════════════════════════
+--  UI  —  WindUI  (mobile-first)
+-- ═══════════════════════════════════════════════════════════════════
+local WindUI = loadstring(game:HttpGet(
+    "https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"
+))()
+
+WindUI:AddTheme({
+    Name        = "SilentBlue",
+    Accent      = "#3639f1",
+    Dialog      = "#0f0f14",
+    Outline     = "#3639f1",
+    Text        = "#ffffff",
+    Placeholder = "#c8c8c8",
+    Background  = "#0b0b0f",
+    Button      = "#1a1a22",
+    Icon        = "#3639f1",
+})
+pcall(function() WindUI:SetTheme("SilentBlue") end)
+
+local Window = WindUI:CreateWindow({
+    Title        = "Universal Silent Aim",
+    Icon         = "target",
+    Author       = "Mobile Edition",
+    Folder       = MainFileName,
+    Size         = UDim2.fromOffset(430, 350),
+    Transparent  = true,
+    Theme        = "SilentBlue",
+    SideBarWidth = 150,
+})
+pcall(function() Window:SetTransparent(true) end)
+
+WindUI:Notify({
+    Title    = "Universal Silent Aim",
+    Content  = "Mobile edition loaded. Tap the floating AIM button or enable below.",
+    Duration = 6,
+    Icon     = "check",
+})
+
+local ui = {}
+
+local AimTab    = Window:Tab({ Title = "Silent Aim", Icon = "target" })
+local LockTab   = Window:Tab({ Title = "Aimbot",     Icon = "lock" })
+local TargetTab = Window:Tab({ Title = "Targeting",  Icon = "crosshair" })
+local VisualTab = Window:Tab({ Title = "Visuals",    Icon = "eye" })
+local ConfigTab = Window:Tab({ Title = "Configs",    Icon = "save" })
+local InfoTab   = Window:Tab({ Title = "Info",       Icon = "info" })
+
+-- ── master toggle + mobile button sync ─────────────────────────────
+local function refreshFloat(on)
+    if not ui.aimBtn then return end
+    ui.aimBtn.BackgroundColor3 = on and Color3.fromRGB(54, 57, 241) or Color3.fromRGB(40, 40, 40)
+    ui.aimLabel.Text = on and "AIM: ON" or "AIM: OFF"
+end
+
+local function setEnabled(state)
+    Config.Enabled = state and true or false
+    if not Config.ShowTargetMarker then markerFrame.Visible = false end
+    pcall(function() ui.enabled:SetValue(Config.Enabled) end)
+    refreshFloat(Config.Enabled)
+end
+
+local function refreshLock(on)
+    if not ui.lockBtn then return end
+    ui.lockBtn.BackgroundColor3 = on and Color3.fromRGB(241, 78, 54) or Color3.fromRGB(40, 40, 40)
+    ui.lockLabel.Text = on and "LOCK: ON" or "LOCK: OFF"
+end
+
+local function setCameraLock(state)
+    Config.CameraLock = state and true or false
+    pcall(function() ui.cameraLock:SetValue(Config.CameraLock) end)
+    refreshLock(Config.CameraLock)
+end
+
+-- ── SILENT AIM ──────────────────────────────────────────────────────
+AimTab:Section({ Title = "Main" })
+ui.enabled = AimTab:Toggle({
+    Title = "Enabled", Desc = "Master switch for silent aim.",
+    Value = Config.Enabled, Callback = function(v) setEnabled(v) end,
+})
+ui.method = AimTab:Dropdown({
+    Title  = "Aim Method",
+    Values = { "Raycast", "FindPartOnRay", "FindPartOnRayWithWhitelist",
+               "FindPartOnRayWithIgnoreList", "Mouse.Hit/Target" },
+    Value  = Config.SilentAimMethod,
+    Callback = function(v) Config.SilentAimMethod = v end,
+})
+AimTab:Slider({
+    Title = "Hit Chance (%)", Desc = "Chance each shot is redirected.",
+    Value = { Min = 0, Max = 100, Default = Config.HitChance }, Step = 1,
+    Callback = function(v) Config.HitChance = v end,
+})
+
+AimTab:Section({ Title = "Prediction" })
+AimTab:Toggle({
+    Title = "Velocity Prediction", Desc = "Lead moving targets by their velocity.",
+    Value = Config.Prediction, Callback = function(v) Config.Prediction = v end,
+})
+AimTab:Slider({
+    Title = "Prediction Amount", Desc = "Seconds of lead.",
+    Value = { Min = 0, Max = 1, Default = Config.PredictionAmount }, Step = 0.001,
+    Callback = function(v) Config.PredictionAmount = v end,
+})
+AimTab:Toggle({
+    Title = "Ping Compensation", Desc = "Add your live ping to the lead time.",
+    Value = Config.PingCompensation, Callback = function(v) Config.PingCompensation = v end,
+})
+
+-- ── AIMBOT / CAMERA LOCK ────────────────────────────────────────────
+LockTab:Section({ Title = "Camera Lock" })
+LockTab:Paragraph({
+    Title = "This is the one that moves your view",
+    Desc  = "Silent Aim stays invisible. Camera Lock is the aimbot: while ON, your camera snaps/glides onto the closest enemy in your FOV. Uses the same Target Mode / Target Part / filters from the Targeting tab.",
+})
+ui.cameraLock = LockTab:Toggle({
+    Title = "Camera Lock", Desc = "Lock your view to the closest target in FOV.",
+    Value = Config.CameraLock, Callback = function(v) setCameraLock(v) end,
+})
+LockTab:Slider({
+    Title = "Smoothness", Desc = "0.05 = slow glide · 1.00 = instant snap.",
+    Value = { Min = 0.05, Max = 1, Default = Config.AimbotSmoothness }, Step = 0.05,
+    Callback = function(v) Config.AimbotSmoothness = v end,
+})
+LockTab:Paragraph({
+    Title = "Tip",
+    Desc  = "For a crosshair-style aimbot set Target Mode to \"Screen Center\" and turn on \"Show FOV Circle\" in Visuals. Tap the red LOCK button to toggle on the fly.",
+})
+
+-- ── TARGETING ───────────────────────────────────────────────────────
+TargetTab:Section({ Title = "Selection" })
+ui.targetMode = TargetTab:Dropdown({
+    Title  = "Target Mode",
+    Values = { "Cursor FOV", "Screen Center", "Closest Distance", "Lowest Health" },
+    Value  = Config.TargetMode,
+    Callback = function(v) Config.TargetMode = v end,
+})
+ui.targetPart = TargetTab:Dropdown({
+    Title = "Target Part", Values = { "Head", "Torso", "HumanoidRootPart", "Random" },
+    Value = Config.TargetPart, Callback = function(v) Config.TargetPart = v end,
+})
+TargetTab:Toggle({
+    Title = "Sticky Target", Desc = "Hold a target until it dies or leaves range.",
+    Value = Config.StickyTarget, Callback = function(v) Config.StickyTarget = v end,
+})
+TargetTab:Section({ Title = "Filters" })
+TargetTab:Toggle({
+    Title = "Team Check (enemies only)", Desc = "Reads the game's teams (Team + TeamColor) and skips teammates.",
+    Value = Config.TeamCheck, Callback = function(v) Config.TeamCheck = v end,
+})
+TargetTab:Toggle({
+    Title = "Visible Check", Desc = "Only target players in line of sight.",
+    Value = Config.VisibleCheck, Callback = function(v) Config.VisibleCheck = v end,
+})
+TargetTab:Slider({
+    Title = "Max Distance (studs)", Desc = "0 = unlimited.",
+    Value = { Min = 0, Max = 5000, Default = Config.MaxDistance }, Step = 25,
+    Callback = function(v) Config.MaxDistance = v end,
+})
+TargetTab:Section({ Title = "Whitelist" })
+TargetTab:Input({
+    Title = "Add / Remove Player", Placeholder = "exact username",
+    Callback = function(name)
+        if type(name) ~= "string" or name == "" then return end
+        if isWhitelisted(name) then
+            for i = #Config.Whitelist, 1, -1 do
+                if Config.Whitelist[i] == name then table.remove(Config.Whitelist, i) end
+            end
+            WindUI:Notify({ Title = "Whitelist", Content = name .. " removed", Duration = 3, Icon = "user-minus" })
+        else
+            table.insert(Config.Whitelist, name)
+            WindUI:Notify({ Title = "Whitelist", Content = name .. " added", Duration = 3, Icon = "user-plus" })
+        end
+    end,
+})
+TargetTab:Button({
+    Title = "Clear Whitelist",
+    Callback = function()
+        table.clear(Config.Whitelist)
+        WindUI:Notify({ Title = "Whitelist", Content = "Cleared", Duration = 3, Icon = "trash" })
+    end,
+})
+
+-- ── VISUALS ─────────────────────────────────────────────────────────
+VisualTab:Section({ Title = "Field of View" })
+ui.fovVisible = VisualTab:Toggle({
+    Title = "Show FOV Circle", Value = Config.FOVVisible,
+    Callback = function(v) Config.FOVVisible = v; fovFrame.Visible = v end,
+})
+VisualTab:Toggle({
+    Title = "FOV Follows Cursor", Desc = "Off = locked to screen center (mobile).",
+    Value = Config.FOVFollowMouse, Callback = function(v) Config.FOVFollowMouse = v end,
+})
+VisualTab:Slider({
+    Title = "FOV Radius", Value = { Min = 20, Max = 900, Default = Config.FOVRadius }, Step = 5,
+    Callback = function(v) Config.FOVRadius = v; fovFrame.Size = UDim2.fromOffset(v * 2, v * 2) end,
+})
+VisualTab:Toggle({
+    Title = "FOV Filled", Value = Config.FOVFilled,
+    Callback = function(v) Config.FOVFilled = v; fovFrame.BackgroundTransparency = v and 0.72 or 1 end,
+})
+VisualTab:Toggle({
+    Title = "FOV Rainbow", Desc = "Overrides the color below while on.",
+    Value = Config.FOVRainbow,
+    Callback = function(v) Config.FOVRainbow = v end,
+})
+-- Color picker (method name varies across WindUI builds; try both, guarded).
+do
+    local applied = false
+    for _, method in ipairs({ "Colorpicker", "ColorPicker" }) do
+        if not applied and type(VisualTab[method]) == "function" then
+            local ok = pcall(function()
+                VisualTab[method](VisualTab, {
+                    Title = "FOV / Marker Color",
+                    Desc  = "Used when Rainbow is off.",
+                    Default = Config.FOVColor,
+                    Value   = Config.FOVColor,
+                    Callback = function(c)
+                        if typeof(c) == "Color3" then
+                            Config.FOVColor = c
+                            fovFrame.BackgroundColor3 = c
+                            fovStroke.Color = c
+                            markerStroke.Color = c
+                        end
+                    end,
+                })
+            end)
+            if ok then applied = true end
+        end
+    end
+end
+VisualTab:Section({ Title = "Target Marker" })
+ui.showTarget = VisualTab:Toggle({
+    Title = "Show Target Marker", Value = Config.ShowTargetMarker,
+    Callback = function(v) Config.ShowTargetMarker = v; if not v then markerFrame.Visible = false end end,
+})
+
+-- ── CONFIGS ─────────────────────────────────────────────────────────
+ConfigTab:Section({ Title = "Auto-Save" })
+ConfigTab:Paragraph({
+    Title = "Your choices are saved automatically",
+    Desc  = canUseFiles
+        and "Every setting (including the FOV color) is remembered per game and restored the next time you run the script — no button needed. Use named configs below only if you want multiple presets."
+        or  "Your executor has no file access, so settings can't persist between runs.",
+})
+ConfigTab:Section({ Title = "Named Presets" })
+ConfigTab:Input({
+    Title = "Config Name", Placeholder = "e.g. my-config",
+    Callback = function(text) if type(text) == "string" and #text > 0 then FileToSave = text end end,
+})
+ConfigTab:Button({
+    Title = "Create / Save Config",
+    Callback = function()
+        if FileToSave ~= "" then
+            local ok, err = pcall(UpdateFile, FileToSave)
+            if ok then
+                WindUI:Notify({ Title = "Saved", Content = FileToSave, Duration = 4, Icon = "check" })
+                pcall(function() ui.loadDrop:Refresh(GetFiles()) end)
+            else
+                WindUI:Notify({ Title = "Save failed", Content = tostring(err), Duration = 5, Icon = "x" })
+            end
+        else
+            WindUI:Notify({ Title = "No name", Content = "Type a config name first.", Duration = 4, Icon = "x" })
+        end
+    end,
+})
+ConfigTab:Section({ Title = "Load" })
+local selectedConfig = nil
+ui.loadDrop = ConfigTab:Dropdown({
+    Title = "Choose Config", Values = GetFiles(), Value = nil,
+    Callback = function(v) selectedConfig = v end,
+})
+ConfigTab:Button({ Title = "Refresh List", Callback = function() pcall(function() ui.loadDrop:Refresh(GetFiles()) end) end })
+ConfigTab:Button({
+    Title = "Load Config",
+    Callback = function()
+        local chosen = selectedConfig or (ui.loadDrop and ui.loadDrop.Value)
+        if chosen and table.find(GetFiles(), chosen) then
+            LoadFile(chosen)
+            pcall(function() ui.enabled:SetValue(Config.Enabled) end)
+            pcall(function() ui.fovVisible:SetValue(Config.FOVVisible) end)
+            pcall(function() ui.showTarget:SetValue(Config.ShowTargetMarker) end)
+            pcall(function() ui.targetMode:Select(Config.TargetMode) end)
+            pcall(function() ui.targetPart:Select(Config.TargetPart) end)
+            pcall(function() ui.method:Select(Config.SilentAimMethod) end)
+            fovFrame.Size                   = UDim2.fromOffset(Config.FOVRadius * 2, Config.FOVRadius * 2)
+            fovFrame.BackgroundColor3       = Config.FOVColor
+            fovFrame.BackgroundTransparency = Config.FOVFilled and 0.72 or 1
+            fovFrame.Visible                = Config.FOVVisible
+            fovStroke.Color                 = Config.FOVColor
+            markerStroke.Color              = Config.FOVColor
+            setEnabled(Config.Enabled)
+            setCameraLock(Config.CameraLock)
+            WindUI:Notify({ Title = "Loaded", Content = chosen, Duration = 4, Icon = "check" })
+        else
+            WindUI:Notify({ Title = "Nothing to load", Content = "Pick a config first.", Duration = 4, Icon = "x" })
+        end
+    end,
+})
+
+-- ── INFO ────────────────────────────────────────────────────────────
+InfoTab:Paragraph({
+    Title = "Universal Silent Aim • Mobile",
+    Desc  = "Silent-aim-only WindUI edition. Floating AIM button is draggable — tap to toggle. Hooks: __namecall (ray methods) + __index (Mouse). Credits: Averiias, Stefanuk12, xaxa.",
+})
+if not hasHooks then
+    InfoTab:Paragraph({ Title = "Hooks unavailable",
+        Desc = "Your executor is missing hookmetamethod/getnamecallmethod, so silent aim redirection is disabled." })
+end
+
+-- ═══════════════════════════════════════════════════════════════════
+--  MOBILE FLOATING BUTTONS  (AIM + LOCK) — touch, no keyboard
+-- ═══════════════════════════════════════════════════════════════════
+do
+    local gui = Instance.new("ScreenGui")
+    gui.Name           = "USA_MobileToggle"
+    gui.ResetOnSpawn   = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.DisplayOrder    = 999
+    pcall(function() protectgui(gui) end)
+    gui.Parent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
+
+    local function makeButton(offsetY, accent, offText, onTap)
+        local btn = Instance.new("TextButton")
+        btn.Size             = UDim2.fromOffset(82, 82)
+        btn.Position         = UDim2.new(1, -102, 0.5, offsetY)
+        btn.BackgroundColor3  = Color3.fromRGB(40, 40, 40)
+        btn.BackgroundTransparency = 0.15
+        btn.AutoButtonColor  = false
+        btn.Text             = ""
+        btn.Parent           = gui
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
+        local stroke = Instance.new("UIStroke", btn)
+        stroke.Color = accent; stroke.Thickness = 2
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.fromScale(1, 1); label.BackgroundTransparency = 1
+        label.Font = Enum.Font.GothamBold; label.TextColor3 = Color3.fromRGB(255, 255, 255)
+        label.TextSize = 14; label.Text = offText; label.Parent = btn
+
+        local dragging, moved, dragStart, startPos
+        btn.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging, moved = true, false
+                dragStart, startPos = input.Position, btn.Position
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseMovement) then
+                local delta = input.Position - dragStart
+                if delta.Magnitude > 6 then moved = true end
+                btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+                                         startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end)
+        UserInputService.InputEnded:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1) then
+                dragging = false
+                if not moved then onTap() end
+            end
+        end)
+        return btn, label
+    end
+
+    ui.aimBtn,  ui.aimLabel  = makeButton(-90, Color3.fromRGB(54, 57, 241), "AIM: OFF",
+        function() setEnabled(not Config.Enabled) end)
+    ui.lockBtn, ui.lockLabel = makeButton(8,   Color3.fromRGB(241, 78, 54), "LOCK: OFF",
+        function() setCameraLock(not Config.CameraLock) end)
+end
+
+-- Reflect any auto-loaded state on the floating buttons, then begin
+-- persisting every change from here on.
+refreshFloat(Config.Enabled)
+refreshLock(Config.CameraLock)
+startAutoSave()
+
+-- ═══════════════════════════════════════════════════════════════════
+--  RENDER LOOP  (target cache + FOV + marker)
+-- ═══════════════════════════════════════════════════════════════════
+RunService.RenderStepped:Connect(function()
+    -- acquire the frame's target once (shared by hooks + camera lock + marker)
+    if Config.Enabled or Config.CameraLock or Config.ShowTargetMarker then
+        local player = acquireTarget()
+        Runtime.currentPlayer = player
+        Runtime.currentPart = player and player.Character and resolveTargetPart(player.Character) or nil
+    else
+        Runtime.currentPlayer, Runtime.currentPart = nil, nil
+    end
+
+    -- NOTE: the actual camera rotation is applied in a BindToRenderStep
+    -- that runs AFTER Roblox's default camera (see below). Doing it here in
+    -- RenderStepped fails because the default camera overwrites CFrame each
+    -- frame — that was why "LOCK: ON" never turned the view.
+
+    if Config.FOVRainbow then
+        Runtime.rainbowHue = (Runtime.rainbowHue + 0.005) % 1
+    end
+    local rainbow = Config.FOVRainbow and Color3.fromHSV(Runtime.rainbowHue, 1, 1) or nil
+
+    -- FOV circle (native UI)
+    if Config.FOVVisible then
+        fovFrame.Visible = true
+        if rainbow then
+            fovStroke.Color = rainbow
+            fovFrame.BackgroundColor3 = rainbow
+        end
+        local center = Config.FOVFollowMouse and getCursor() or getViewportCenter()
+        fovFrame.Position = UDim2.fromOffset(center.X, center.Y)
+    elseif fovFrame.Visible then
+        fovFrame.Visible = false
+    end
+
+    -- target marker (native UI)
+    if Config.ShowTargetMarker and Runtime.currentPart then
+        local sp, onScreen = worldToScreen(Runtime.currentPart.Position)
+        markerFrame.Visible = onScreen
+        if onScreen then
+            if rainbow then markerStroke.Color = rainbow end
+            markerFrame.Position = UDim2.fromOffset(sp.X, sp.Y)
+        end
+    elseif markerFrame.Visible then
+        markerFrame.Visible = false
+    end
+end)
+
+-- ═══════════════════════════════════════════════════════════════════
+--  CAMERA LOCK (aimbot) — must run AFTER the default camera each frame,
+--  or the default camera overwrites our rotation and nothing locks.
+-- ═══════════════════════════════════════════════════════════════════
+do
+    local ok = pcall(function()
+        RunService:BindToRenderStep("USA_CameraLock", Enum.RenderPriority.Camera.Value + 1, function()
+            if not Config.CameraLock then return end
+            local part = Runtime.currentPart
+            if not part or not part.Parent then return end
+            local cam = Workspace.CurrentCamera
+            if not cam then return end
+            local cf = cam.CFrame
+            local goal = CFrame.new(cf.Position, getAimPosition(part))
+            cam.CFrame = cf:Lerp(goal, math.clamp(Config.AimbotSmoothness, 0.05, 1))
+        end)
+    end)
+    -- Fallback for executors without BindToRenderStep: RenderStepped still
+    -- helps in games whose camera doesn't re-assert CFrame every frame.
+    if not ok then
+        RunService.RenderStepped:Connect(function()
+            if not Config.CameraLock then return end
+            local part = Runtime.currentPart
+            if not part or not part.Parent then return end
+            local cam = Workspace.CurrentCamera
+            if not cam then return end
+            local cf = cam.CFrame
+            cam.CFrame = cf:Lerp(CFrame.new(cf.Position, getAimPosition(part)),
+                math.clamp(Config.AimbotSmoothness, 0.05, 1))
+        end)
+    end
+end
+
+-- ═══════════════════════════════════════════════════════════════════
+--  HOOKS
+-- ═══════════════════════════════════════════════════════════════════
+if hasHooks then
+    local oldNamecall
+    oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(...)
+        local Method    = getnamecallmethod()
+        local Arguments = { ... }
+        local self      = Arguments[1]
+
+        if Config.Enabled and self == Workspace and not checkcaller()
+        and Runtime.currentPart and CalculateChance(Config.HitChance) then
+            local wanted = Config.SilentAimMethod
+            local part   = Runtime.currentPart
+
+            if Method == "FindPartOnRayWithIgnoreList" and wanted == Method then
+                if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRayWithIgnoreList) then
+                    local ray = Arguments[2]
+                    if typeof(ray) == "Ray" then
+                        Arguments[2] = Ray.new(ray.Origin, getDirectionTo(ray.Origin, part))
+                        return oldNamecall(unpack(Arguments))
+                    end
+                end
+            elseif Method == "FindPartOnRayWithWhitelist" and wanted == Method then
+                if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRayWithWhitelist) then
+                    local ray = Arguments[2]
+                    if typeof(ray) == "Ray" then
+                        Arguments[2] = Ray.new(ray.Origin, getDirectionTo(ray.Origin, part))
+                        return oldNamecall(unpack(Arguments))
+                    end
+                end
+            elseif (Method == "FindPartOnRay" or Method == "findPartOnRay")
+            and wanted:lower() == Method:lower() then
+                if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRay) then
+                    local ray = Arguments[2]
+                    if typeof(ray) == "Ray" then
+                        Arguments[2] = Ray.new(ray.Origin, getDirectionTo(ray.Origin, part))
+                        return oldNamecall(unpack(Arguments))
+                    end
+                end
+            elseif Method == "Raycast" and wanted == Method then
+                if ValidateArguments(Arguments, ExpectedArguments.Raycast) then
+                    local origin = Arguments[2]
+                    if typeof(origin) == "Vector3" then
+                        Arguments[3] = getDirectionTo(origin, part)
+                        return oldNamecall(unpack(Arguments))
+                    end
+                end
+            end
+        end
+
+        return oldNamecall(...)
+    end))
+
+    local Mouse = LocalPlayer:GetMouse()
+    local oldIndex
+    oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, Index)
+        if self == Mouse and not checkcaller() and Config.Enabled
+        and Config.SilentAimMethod == "Mouse.Hit/Target" and Runtime.currentPart then
+            local part = Runtime.currentPart
+            if Index == "Target" or Index == "target" then
+                return part
+            elseif Index == "Hit" or Index == "hit" then
+                return CFrame.new(getAimPosition(part))
+            end
+        end
+        return oldIndex(self, Index)
+    end))
+end

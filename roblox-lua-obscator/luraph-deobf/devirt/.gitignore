@@ -1,0 +1,6 @@
+luau
+peeled/
+*.txt
+*.luau
+lifted.lua
+__pycache__/
