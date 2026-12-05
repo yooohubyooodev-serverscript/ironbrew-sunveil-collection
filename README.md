@@ -27,6 +27,9 @@ Comprehensive collection of open-source Lua and Luau obfuscators, related tools,
 - **Luartex-Obfuscator/** — Luartex Obfuscator
 - **PSU-modified/** — Modified PSU obfuscator (oogx)
 - **Eatfuscator/** — Eatfuscator (custom bytecode VM + anti-tamper, by tienxida112-blip)
+- **LuaObfVM/** — LuaObfVM (custom VM bytecode obfuscator, desktop + GameGuardian)
+- **LuaU-obfuscator/** — LuaU-obfuscator (server-side custom bytecode VM for Lua/Luau)
+- **LUA-Obfuscator-Bill/** — Bill's LUA Obfuscator (web-based Next.js client-side tool)
 
 ## Other / Older
 - **birthdates-Lua-Obfuscator/** — birthdates Lua Obfuscator

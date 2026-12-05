@@ -1,0 +1,25 @@
+# Generated Lua output
+*_enc.lua
+*.luac
+/temp/
+/OnlyTris.lua
+
+# Local archives
+/LuaEncrypt.zip
+/LuaObfVM.zip
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini
