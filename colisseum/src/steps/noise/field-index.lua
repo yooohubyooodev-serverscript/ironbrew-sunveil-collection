@@ -1,0 +1,68 @@
+local Lexer = require("src.core.lexer")
+
+local Step = {}
+Step.name = "field-index"
+Step.version = 2
+-- Every rewrite turns `a.b` into `a["<b>"]`, equivalent field access, so the result is valid.
+Step.emits_valid = true
+
+-- rewrite `a.b` into `a["\098"]` (decimal-escaped key) so field names can't be grepped
+local protected_bases = {
+    string = true, table = true, math = true, coroutine = true, debug = true,
+    os = true, io = true, utf8 = true, bit32 = true, buffer = true, task = true,
+    vector = true, _G = true, _ENV = true, game = true, workspace = true,
+    script = true, shared = true, plugin = true, Enum = true,
+}
+
+local function escape_key(name)
+    local parts = {}
+    for index = 1, #name do
+        parts[index] = string.format("\\%03d", name:byte(index))
+    end
+    return "[\"" .. table.concat(parts) .. "\"]"
+end
+
+function Step.apply(source, options)
+    if type(source) ~= "string" then error("field-index: source must be a string") end
+    if options ~= nil and type(options) ~= "table" then error("field-index: options must be a table") end
+
+    local tokens = Lexer.scan(source)
+    -- Significant tokens only (comments never affect grammar here).
+    local sig = {}
+    for _, token in ipairs(tokens) do
+        if token.kind ~= "comment" then sig[#sig + 1] = token end
+    end
+
+    -- One pass: skip dots inside a `function <name>...(` header, collect the rest to rewrite.
+    local points = {}
+    local in_def_header = false
+    for i = 1, #sig do
+        local token = sig[i]
+        if token.kind == "identifier" and token.value == "function" then
+            local next_token = sig[i + 1]
+            in_def_header = next_token ~= nil and next_token.kind == "identifier"
+        elseif in_def_header and token.kind == "symbol" and token.value == "(" then
+            in_def_header = false
+        elseif token.kind == "symbol" and token.value == "." and not in_def_header then
+            local name = sig[i + 1]
+            local base = sig[i - 1]
+            -- rewrite only when the base is a plain, unprotected identifier
+            local base_ok = base == nil or base.kind ~= "identifier" or not protected_bases[base.value]
+            if name ~= nil and name.kind == "identifier" and base_ok then
+                points[#points + 1] = { dot = token, name = name }
+            end
+        end
+    end
+
+    local out, cursor = {}, 1
+    for _, point in ipairs(points) do
+        out[#out + 1] = source:sub(cursor, point.dot.start - 1)
+        out[#out + 1] = escape_key(point.name.value)
+        cursor = point.name.finish + 1
+    end
+    out[#out + 1] = source:sub(cursor)
+    return table.concat(out)
+end
+
+setmetatable(Step, { __call = function(self, source, options) return self.apply(source, options) end })
+return Step

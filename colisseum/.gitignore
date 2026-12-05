@@ -1,0 +1,44 @@
+# Local reference tree (not part of Colisseum)
+vendor/NewObfs/
+
+# Luau build artifacts and binaries
+build/
+
+# haha test
+xevon/
+afar-colisseum/
+# Obfuscation outputs (regenerable; reveal structure -- keep private)
+*.obfuscated.lua
+*.out.lua
+*.out.luau
+output.lua
+output*.lua
+
+# Local scripts / test payloads (your own inputs -- not public)
+main-test.lua
+test.lua
+official-test.lua
+env-probe.luau
+*.probe.lua
+*.probe.luau
+
+# Local update-check stamp (per-checkout, regenerable; never belongs in the repo)
+.colisseum-update-stamp
+
+# CLI captures, logs, scratch
+*-capture.txt
+*.log
+*.tmp
+scratchpad/
+tmp/
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Private planning notes (never upload)
+*.local.md

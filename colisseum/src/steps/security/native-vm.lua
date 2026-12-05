@@ -1,0 +1,128 @@
+local Step = { name = "native-vm", version = 3 }
+
+Step.metadata = {
+    id = Step.name,
+    kind = "backend",
+    description = "Compiles source to ChaCha-encrypted Colisseum bytecode run by the embedded native VM. No loadstring."
+}
+
+local function read(path)
+    local file = io.open(path, "rb")
+    if not file then error("native-vm: cannot read " .. path) end
+    local value = file:read("*a")
+    file:close()
+    return value
+end
+
+-- Resolve the VM module sources relative to this file (cwd-independent).
+local this = debug.getinfo(1, "S").source:sub(2)
+local core_dir = (this:match("^(.*[/\\])") or "./") .. "../../core/"
+
+--[[ package source into a self-contained chunk: embeds the native VM, carries the
+     program as ChaCha20-encrypted bytecode, decrypts with bitwise ops (no loadstring),
+     runs it! (idk why i changed it form a . to an ! lol) ]]
+function Step.apply(source, options)
+    if type(source) ~= "string" then error("native-vm: source must be a string") end
+    if options ~= nil and type(options) ~= "table" then error("native-vm: options must be a table") end
+    options = options or {}
+
+    local Compiler = require("src.core.compiler")
+    local Bytecode = require("src.core.bytecode")
+    local Package = require("src.core.luau-package")
+    local Entropy = require("src.core.entropy")
+    local Minify = require("src.steps.minify")
+
+    local seed = Entropy.normalize(options.seed) or Entropy.collect()
+    local prng = Entropy.prng(tostring(seed) .. "|native-vm")
+
+    -- Per-build marker prefix so the bundle carries no fixed scannable names.
+    local brand_base = (type(options.brand) == "string" and options.brand ~= "" and options.brand) or "coli_"
+    local prefix = brand_base
+    for _ = 1, 6 do prefix = prefix .. string.char(97 + prng:range(0, 25)) end
+
+    -- per-build opcode permutation: each build numbers opcodes differently, and dispatch is on numbers
+    local program = Bytecode.decode(Compiler.compile(source))
+    local by_code, opcode_count = {}, 0
+    for name, code in pairs(Bytecode.opcodes()) do
+        by_code[code] = name
+        if code > opcode_count then opcode_count = code end
+    end
+    local perm = {}
+    for i = 1, opcode_count do perm[i] = i end
+    for i = opcode_count, 2, -1 do local j = prng:range(1, i); perm[i], perm[j] = perm[j], perm[i] end
+    for _, instruction in ipairs(program.instructions) do instruction.opcode = perm[instruction.opcode] end
+    -- Skip host validation: opcodes are now permuted, validated only by the equally-permuted VM.
+    local bytecode = Bytecode.encode(program, true)
+
+    -- Permuted opcode -> name (for the VM's shape validator and errors), name -> permuted number (KAT enum).
+    local permuted_kinds, opnum = {}, {}
+    for code = 1, opcode_count do
+        permuted_kinds[perm[code]] = by_code[code]
+        opnum[by_code[code]] = perm[code]
+    end
+
+    -- rewrite dispatch from string compares (op=="chunk") to enum locals (op==KAT_CHUNK)
+    local function katify(src)
+        src = src:gsub("names%[instructions%[id%]%.opcode%]", "instructions[id].opcode")
+        src = src:gsub("names%[instructions%[cid%]%.opcode%]", "instructions[cid].opcode")
+        src = src:gsub("names%[instructions%[callee_id%]%.opcode%]", "instructions[callee_id].opcode")
+        src = src:gsub('([^%w_])(c?op)%s*==%s*"([%w]+)"', function(pre, var, nm)
+            if opnum[nm] then return pre .. var .. "==KAT_" .. nm:upper() end
+            return pre .. var .. '=="' .. nm .. '"'
+        end)
+        src = src:gsub('%.opcode%s*==%s*"([%w]+)"', function(nm)
+            if opnum[nm] then return ".opcode==KAT_" .. nm:upper() end
+            return '.opcode=="' .. nm .. '"'
+        end)
+        return src
+    end
+
+    -- enum constants as flat locals atop the VM IIFE (well under LuaJIT's 60-upvalue cap)
+    local kat_defs = {}
+    for code = 1, opcode_count do
+        kat_defs[#kat_defs + 1] = "local KAT_" .. by_code[code]:upper() .. "=" .. perm[code]
+    end
+    local kat_table = table.concat(kat_defs, " ") .. "\n"
+
+    -- ChaCha20 decryptor expression -> plaintext bytecode string at runtime.
+    local sealed = Package.seal(bytecode, seed, prefix .. "s")
+
+    -- Embed the permuted+rebranded VM, then strip comments/whitespace. The bytecode module
+    -- is name-mangled and its opcode-name strings encrypted too.
+    local kinds_literal = "{\"" .. table.concat(permuted_kinds, "\",\"") .. "\"}"
+    local bytecode_raw = read(core_dir .. "bytecode.lua"):gsub("local kinds = %b{}", "local kinds = " .. kinds_literal, 1)
+    local Rename = require("src.steps.naming.rename")
+    local StepPaths = require("src.core.step-paths")
+    local SplitStrings = require(StepPaths.module("split-strings"))
+    local ConstantArray = require(StepPaths.module("constant-array"))
+    local function harden(src, salt, encrypt_strings)
+        local seed0 = Package.digest(salt .. "|" .. tostring(seed))
+        local function pass(fn) local ok, out = pcall(fn); if ok and type(out) == "string" and #out > 0 then src = out end end
+        pass(function() return Rename.apply(src, { seed = seed0, naming = { prefix = brand_base } }) end)
+        if encrypt_strings then
+            pass(function() return SplitStrings.apply(src, { seed = seed0, target = "luau" }) end)
+            pass(function() return ConstantArray.apply(src, { seed = seed0, target = "luau" }) end)
+        end
+        return src
+    end
+    local bytecode_src = Minify.apply(harden(bytecode_raw, "natbc", true))
+    local runtime_src = Minify.apply(harden(kat_table .. katify(read(core_dir .. "runtime.lua")), "natrt", false))
+
+    local Environment = require("src.steps.security.environment")
+    local B, R, C, P, E, A, V = prefix .. "B", prefix .. "R", prefix .. "C", prefix .. "P", prefix .. "E", prefix .. "A", prefix .. "V"
+    -- Sandboxed payload environment (no debug/load*/getfenv/setfenv escape) plus a
+    -- host-captured debug anchor for the anti-hook sampler.
+    return table.concat({
+        "local " .. B .. "=(function()", bytecode_src, "end)()",
+        "local " .. R .. "=(function() local require=function() return " .. B .. " end", runtime_src, "end)()",
+        "local " .. C .. "=" .. sealed,
+        "local " .. P .. "=" .. B .. ".decode(" .. C .. ")",
+        "local " .. E .. "=" .. Environment.expression(),
+        "local " .. A .. "=" .. Environment.anchor(),
+        "local " .. V .. "=" .. R .. ".run(" .. P .. ",{environment=" .. E .. ",anchor=" .. A .. "})",
+        "return " .. V .. "[1]," .. V .. "[2]," .. V .. "[3]," .. V .. "[4]",
+    }, "\n")
+end
+
+setmetatable(Step, { __call = function(self, source, options) return self.apply(source, options) end })
+return Step
