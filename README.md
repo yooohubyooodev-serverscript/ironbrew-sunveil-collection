@@ -26,6 +26,7 @@ Comprehensive collection of open-source Lua and Luau obfuscators, related tools,
 - **AZT-Obfuscator-Soucre/** — AZT Obfuscator
 - **Luartex-Obfuscator/** — Luartex Obfuscator
 - **PSU-modified/** — Modified PSU obfuscator (oogx)
+- **Eatfuscator/** — Eatfuscator (custom bytecode VM + anti-tamper, by tienxida112-blip)
 
 ## Other / Older
 - **birthdates-Lua-Obfuscator/** — birthdates Lua Obfuscator
@@ -42,4 +43,3 @@ Comprehensive collection of open-source Lua and Luau obfuscators, related tools,
 ## Notes
 All projects are open-source and collected from public GitHub repositories.  
 Intended for educational and research purposes only.
-
