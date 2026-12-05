@@ -1,0 +1,17 @@
+# Python and local settings
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.vscode/
+.idea/
+
+# Generated output and local tools
+*.obf.lua
+*.obf.luau
+*-obfuscated/
+/dist/
+/artifacts/
+/tests/runtime/

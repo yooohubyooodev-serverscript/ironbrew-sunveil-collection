@@ -1,0 +1,7 @@
+.idea
+/target
+/temp
+/build
+/dist
+
+*.lua
