@@ -1,0 +1,166 @@
+{
+  "format": 1,
+  "restore": {
+    "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/IronBrew1 CLI.csproj": {}
+  },
+  "projects": {
+    "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/IronBrew1 CLI.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/IronBrew1 CLI.csproj",
+        "projectName": "IronBrew1 CLI",
+        "projectPath": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/IronBrew1 CLI.csproj",
+        "packagesPath": "/Users/3fwu/.nuget/packages/",
+        "outputPath": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/Users/3fwu/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "targetAlias": "net8.0",
+            "projectReferences": {
+              "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/IronBrew1.csproj": {
+                "projectPath": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/IronBrew1.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        }
+      },
+      "frameworks": {
+        "net8.0": {
+          "targetAlias": "net8.0",
+          "dependencies": {
+            "Loretta.CodeAnalysis.Common": {
+              "target": "Package",
+              "version": "[0.2.12, )"
+            },
+            "Loretta.CodeAnalysis.Lua": {
+              "target": "Package",
+              "version": "[0.2.12, )"
+            },
+            "Loretta.CodeAnalysis.Lua.Experimental": {
+              "target": "Package",
+              "version": "[0.2.12, )"
+            },
+            "SimpleBase": {
+              "target": "Package",
+              "version": "[4.0.0, )"
+            },
+            "Tsu": {
+              "target": "Package",
+              "version": "[2.2.2, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/opt/homebrew/Cellar/dotnet@8/8.0.133/libexec/sdk/8.0.133/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/IronBrew1.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/IronBrew1.csproj",
+        "projectName": "IronBrew1",
+        "projectPath": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/IronBrew1.csproj",
+        "packagesPath": "/Users/3fwu/.nuget/packages/",
+        "outputPath": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/Users/3fwu/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "targetAlias": "net8.0",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        }
+      },
+      "frameworks": {
+        "net8.0": {
+          "targetAlias": "net8.0",
+          "dependencies": {
+            "Loretta.CodeAnalysis.Common": {
+              "target": "Package",
+              "version": "[0.2.12, )"
+            },
+            "Loretta.CodeAnalysis.Lua": {
+              "target": "Package",
+              "version": "[0.2.12, )"
+            },
+            "Loretta.CodeAnalysis.Lua.Experimental": {
+              "target": "Package",
+              "version": "[0.2.12, )"
+            },
+            "SimpleBase": {
+              "target": "Package",
+              "version": "[4.0.0, )"
+            },
+            "System.Text.Encoding.CodePages": {
+              "target": "Package",
+              "version": "[4.6.0-preview.18571.3, )"
+            },
+            "Tsu": {
+              "target": "Package",
+              "version": "[2.2.2, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/opt/homebrew/Cellar/dotnet@8/8.0.133/libexec/sdk/8.0.133/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}

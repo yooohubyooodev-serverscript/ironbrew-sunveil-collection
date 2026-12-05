@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "dgSpecHash": "xKSzyuOIL6cnIG3H4sYA6PKgrO6DhL931BEe+5qvfAwQVIv4CSAf2GpQsOeIO0jmyS3+6dtykfrGBscEab5KRg==",
+  "success": true,
+  "projectFilePath": "/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/IronBrew1 CLI.csproj",
+  "expectedPackageFiles": [
+    "/Users/3fwu/.nuget/packages/loretta.codeanalysis.common/0.2.12/loretta.codeanalysis.common.0.2.12.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/loretta.codeanalysis.lua/0.2.12/loretta.codeanalysis.lua.0.2.12.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/loretta.codeanalysis.lua.experimental/0.2.12/loretta.codeanalysis.lua.experimental.0.2.12.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/microsoft.csharp/4.7.0/microsoft.csharp.4.7.0.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/microsoft.netcore.platforms/2.0.0/microsoft.netcore.platforms.2.0.0.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/simplebase/4.0.0/simplebase.4.0.0.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/system.memory/4.5.5/system.memory.4.5.5.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/system.runtime.compilerservices.unsafe/4.6.0-preview.18571.3/system.runtime.compilerservices.unsafe.4.6.0-preview.18571.3.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/system.text.encoding.codepages/4.6.0-preview.18571.3/system.text.encoding.codepages.4.6.0-preview.18571.3.nupkg.sha512",
+    "/Users/3fwu/.nuget/packages/tsu/2.2.2/tsu.2.2.2.nupkg.sha512"
+  ],
+  "logs": []
+}

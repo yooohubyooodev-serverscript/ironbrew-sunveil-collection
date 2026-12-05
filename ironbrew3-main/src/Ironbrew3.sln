@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ironbrew3.CLI", "Ironbrew3.CLI\Ironbrew3.CLI.csproj", "{ACFB72D8-A10D-41FB-926B-D97E51D89EF9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ironbrew3.Core", "Ironbrew3.Core\Ironbrew3.Core.csproj", "{ADB4D4AA-CB32-457B-8856-6FB9E6958A57}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ironbrew3.Validation", "Ironbrew3.Validation\Ironbrew3.Validation.csproj", "{888D9CF5-AC2A-41AC-93EE-CB38263F47B8}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{ACFB72D8-A10D-41FB-926B-D97E51D89EF9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{ACFB72D8-A10D-41FB-926B-D97E51D89EF9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{ACFB72D8-A10D-41FB-926B-D97E51D89EF9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{ACFB72D8-A10D-41FB-926B-D97E51D89EF9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{ADB4D4AA-CB32-457B-8856-6FB9E6958A57}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{ADB4D4AA-CB32-457B-8856-6FB9E6958A57}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{ADB4D4AA-CB32-457B-8856-6FB9E6958A57}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{ADB4D4AA-CB32-457B-8856-6FB9E6958A57}.Release|Any CPU.Build.0 = Release|Any CPU
+		{888D9CF5-AC2A-41AC-93EE-CB38263F47B8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{888D9CF5-AC2A-41AC-93EE-CB38263F47B8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{888D9CF5-AC2A-41AC-93EE-CB38263F47B8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{888D9CF5-AC2A-41AC-93EE-CB38263F47B8}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

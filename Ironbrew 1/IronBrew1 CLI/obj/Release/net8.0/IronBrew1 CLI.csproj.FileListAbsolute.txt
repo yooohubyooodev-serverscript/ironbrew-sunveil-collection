@@ -1,0 +1,24 @@
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/darkluaconfig.json
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/IronBrew1 CLI
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/IronBrew1 CLI.deps.json
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/IronBrew1 CLI.runtimeconfig.json
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/IronBrew1 CLI.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/IronBrew1 CLI.pdb
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/Loretta.CodeAnalysis.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/Loretta.CodeAnalysis.Lua.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/Loretta.CodeAnalysis.Lua.Experimental.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/SimpleBase.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/Tsu.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/IronBrew1.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/bin/Release/net8.0/IronBrew1.pdb
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.csproj.AssemblyReference.cache
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.GeneratedMSBuildEditorConfig.editorconfig
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.AssemblyInfoInputs.cache
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.AssemblyInfo.cs
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.csproj.CoreCompileInputs.cache
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.csproj.CopyComplete
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/refint/IronBrew1 CLI.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.pdb
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/IronBrew1 CLI.genruntimeconfig.cache
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1 CLI/obj/Release/net8.0/ref/IronBrew1 CLI.dll

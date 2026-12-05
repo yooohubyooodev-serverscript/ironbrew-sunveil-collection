@@ -1,0 +1,12 @@
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/bin/Release/net8.0/IronBrew1.deps.json
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/bin/Release/net8.0/IronBrew1.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/bin/Release/net8.0/IronBrew1.pdb
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/IronBrew1.csproj.AssemblyReference.cache
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/IronBrew1.GeneratedMSBuildEditorConfig.editorconfig
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/IronBrew1.AssemblyInfoInputs.cache
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/IronBrew1.AssemblyInfo.cs
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/IronBrew1.csproj.CoreCompileInputs.cache
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/IronBrew1.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/refint/IronBrew1.dll
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/IronBrew1.pdb
+/Users/3fwu/Downloads/Ironbrew 1/IronBrew1/obj/Release/net8.0/ref/IronBrew1.dll

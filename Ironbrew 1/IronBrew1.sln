@@ -1,0 +1,30 @@
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.33516.290
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "IronBrew1 CLI", "IronBrew1 CLI\IronBrew1 CLI.csproj", "{6B055B3D-9352-4041-A0CE-8C474BCB79FA}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "IronBrew1", "IronBrew1\IronBrew1.csproj", "{B48B766A-9B6A-4FAC-9F50-705474879E5A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6B055B3D-9352-4041-A0CE-8C474BCB79FA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B055B3D-9352-4041-A0CE-8C474BCB79FA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B055B3D-9352-4041-A0CE-8C474BCB79FA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B055B3D-9352-4041-A0CE-8C474BCB79FA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B48B766A-9B6A-4FAC-9F50-705474879E5A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B48B766A-9B6A-4FAC-9F50-705474879E5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B48B766A-9B6A-4FAC-9F50-705474879E5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B48B766A-9B6A-4FAC-9F50-705474879E5A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {8D923F8D-E65A-48CE-90F6-399EA71B3C37}
+	EndGlobalSection
+EndGlobal
